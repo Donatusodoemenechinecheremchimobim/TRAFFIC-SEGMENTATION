@@ -298,6 +298,34 @@ async function detectPlatesOnRegion(
   return plates;
 }
 
+async function fetchModelBytes(urls: string[]): Promise<Uint8Array> {
+  const buffers = await Promise.all(
+    urls.map(async (url) => {
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} while loading ${url}`);
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    })
+  );
+
+  if (buffers.length === 1) {
+    return buffers[0];
+  }
+
+  let totalLength = 0;
+  for (const b of buffers) {
+    totalLength += b.byteLength;
+  }
+  const merged = new Uint8Array(totalLength);
+  let offset = 0;
+  for (const b of buffers) {
+    merged.set(b, offset);
+    offset += b.byteLength;
+  }
+  return merged;
+}
+
 async function initModels(segVariant: SegModelVariant = 'yolo11s-seg'): Promise<void> {
   // Use the bundled Emscripten JS loader inside onnxruntime-web/wasm and only
   // point wasmPaths.wasm to the binary in /public/ort/ (avoids Vite /public .mjs import error).
@@ -326,7 +354,13 @@ async function initModels(segVariant: SegModelVariant = 'yolo11s-seg'): Promise<
         ? 'Loading YOLO11s-seg (high-accuracy vehicle masks)...'
         : 'Loading YOLO11n-seg (fast vehicle masks)...';
     self.postMessage({ type: 'progress', message: label });
-    segSession = await ort.InferenceSession.create(`/models/${segVariant}.onnx`, opts);
+
+    const segUrls =
+      segVariant === 'yolo11s-seg'
+        ? ['/models/yolo11s-seg.onnx.part0', '/models/yolo11s-seg.onnx.part1']
+        : ['/models/yolo11n-seg.onnx'];
+    const segBytes = await fetchModelBytes(segUrls);
+    segSession = await ort.InferenceSession.create(segBytes, opts);
     loadedSegVariant = segVariant;
   }
 
@@ -335,7 +369,8 @@ async function initModels(segVariant: SegModelVariant = 'yolo11s-seg'): Promise<
       type: 'progress',
       message: 'Loading YOLOv9-T 512px (high-res license plate detector)...',
     });
-    lpSession = await ort.InferenceSession.create('/models/lp_yolov9t_512.onnx', opts);
+    const lpBytes = await fetchModelBytes(['/models/lp_yolov9t_512.onnx']);
+    lpSession = await ort.InferenceSession.create(lpBytes, opts);
   }
 
   if (!ocrSession) {
@@ -343,7 +378,8 @@ async function initModels(segVariant: SegModelVariant = 'yolo11s-seg'): Promise<
       type: 'progress',
       message: 'Loading Fast-Plate-OCR (plate text reader)...',
     });
-    ocrSession = await ort.InferenceSession.create('/models/plate_ocr_global.onnx', opts);
+    const ocrBytes = await fetchModelBytes(['/models/plate_ocr_global.onnx']);
+    ocrSession = await ort.InferenceSession.create(ocrBytes, opts);
   }
 }
 
