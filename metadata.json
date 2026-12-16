@@ -1,0 +1,6 @@
+{
+  "name": "SegTrack Studio",
+  "description": "Interactive YOLO instance segmentation and multi-object vehicle tracking workbench with a tailored Linux setup guide and live Python/OpenCV code generator.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
